@@ -4,6 +4,8 @@ A browser-based **side-scrolling** 3D helicopter rescue game built with static H
 
 Fly a front-facing chopper, lower dual winch ropes with hooks, and pick up crates that have configurable single or dual lift points.
 
+Inspired by **Air Transporter**, the classic Flash game originally from [LudoBox.com](https://www.ludobox.com/).
+
 ## Run
 
 Serve the folder over HTTP (ES modules + CDN import map):
