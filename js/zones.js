@@ -1,7 +1,7 @@
 import * as THREE from "three";
 
 /**
- * Visual + query helpers for drop zones.
+ * Drop zones: visuals + solid support height for cargo physics.
  */
 export class ZoneSystem {
   /**
@@ -10,11 +10,32 @@ export class ZoneSystem {
    */
   constructor(scene, getGroundHeight) {
     this.scene = scene;
-    this.getGroundHeight = getGroundHeight;
-    /** @type {{ def: object, mesh: THREE.Group }[]} */
+    this.getTerrainHeight = getGroundHeight;
+    /** @type {{ def: object, mesh: THREE.Group, topY: number }[]} */
     this.zones = [];
     this._group = new THREE.Group();
     scene.add(this._group);
+    /** Pad deck height above terrain */
+    this.padRise = 0.16;
+  }
+
+  /** Terrain only (no pads). */
+  getGroundHeight(x) {
+    return this.getTerrainHeight(x);
+  }
+
+  /**
+   * Solid floor for physics: terrain or pad top if over a zone.
+   * @param {number} x
+   */
+  supportHeight(x) {
+    let y = this.getTerrainHeight(x);
+    for (const z of this.zones) {
+      if (Math.abs(x - z.def.x) <= z.def.halfWidth + 0.15) {
+        y = Math.max(y, z.topY);
+      }
+    }
+    return y;
   }
 
   clear() {
@@ -33,28 +54,28 @@ export class ZoneSystem {
   }
 
   /**
-   * @param {import("./levels.js").LevelZone[]} defs
+   * @param {object[]} defs
    */
   load(defs) {
     this.clear();
     for (const def of defs) {
-      const groundY = this.getGroundHeight(def.x);
-      // Raised platform slab — clear of terrain z-fight
-      const topY = groundY + 0.14;
+      const groundY = this.getTerrainHeight(def.x);
+      const topY = groundY + this.padRise;
       const g = new THREE.Group();
       const color = def.color ?? 0x3d8bfd;
       const w = def.halfWidth * 2;
       const depth = 5.5;
+      const slabH = this.padRise;
 
       const slab = new THREE.Mesh(
-        new THREE.BoxGeometry(w, 0.12, depth),
+        new THREE.BoxGeometry(w, slabH, depth),
         new THREE.MeshStandardMaterial({
           color: 0x3a4550,
           roughness: 0.88,
           metalness: 0.05,
         })
       );
-      slab.position.set(def.x, groundY + 0.06, 0);
+      slab.position.set(def.x, groundY + slabH * 0.5, 0);
       slab.receiveShadow = true;
       slab.castShadow = true;
       g.add(slab);
@@ -75,7 +96,7 @@ export class ZoneSystem {
         })
       );
       paint.rotation.x = -Math.PI / 2;
-      paint.position.set(def.x, topY + 0.01, 0);
+      paint.position.set(def.x, topY + 0.02, 0);
       g.add(paint);
 
       const ring = new THREE.Mesh(
@@ -93,7 +114,7 @@ export class ZoneSystem {
         })
       );
       ring.rotation.x = -Math.PI / 2;
-      ring.position.set(def.x, topY + 0.02, 0);
+      ring.position.set(def.x, topY + 0.03, 0);
       g.add(ring);
 
       for (const sx of [-def.halfWidth + 0.15, def.halfWidth - 0.15]) {
@@ -111,6 +132,21 @@ export class ZoneSystem {
         g.add(post);
       }
 
+      if (def.type === "precision") {
+        const chev = new THREE.Mesh(
+          new THREE.ConeGeometry(0.35, 0.9, 3),
+          new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            emissive: color,
+            emissiveIntensity: 0.35,
+            roughness: 0.4,
+          })
+        );
+        chev.position.set(def.x, topY + 0.2, 0);
+        chev.rotation.z = (def.angle ?? 0) - Math.PI / 2;
+        g.add(chev);
+      }
+
       this._group.add(g);
       this.zones.push({ def, mesh: g, topY });
     }
@@ -120,13 +156,20 @@ export class ZoneSystem {
     return this.zones.find((z) => z.def.id === id)?.def ?? null;
   }
 
+  getEntry(id) {
+    return this.zones.find((z) => z.def.id === id) ?? null;
+  }
+
   /**
-   * Cargo is delivered if COM is in zone X band, resting on/near the pad, unhooked.
-   * @param {import("./cargo.js").Liftable} item
-   * @param {string} zoneId
+   * Pad top Y for a zone id, or null.
+   * @param {string} id
    */
+  topYFor(id) {
+    return this.getEntry(id)?.topY ?? null;
+  }
+
   isDelivered(item, zoneId) {
-    const entry = this.zones.find((z) => z.def.id === zoneId);
+    const entry = this.getEntry(zoneId);
     if (!entry) return false;
     const zone = entry.def;
     if (item.isAttached) return false;
@@ -134,10 +177,9 @@ export class ZoneSystem {
     const x = item.position.x;
     if (Math.abs(x - zone.x) > zone.halfWidth) return false;
 
-    const ground = this.getGroundHeight(x);
+    const floor = this.supportHeight(x);
     const bottom = item.getWorldAABB().minY;
-    // Allow resting on raised slab (~0.14) or ground
-    if (bottom > ground + 0.85) return false;
+    if (bottom > floor + 0.55) return false;
 
     const speed = Math.hypot(item.velocity.x, item.velocity.y);
     if (speed > 2.5) return false;

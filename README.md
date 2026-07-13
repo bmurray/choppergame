@@ -6,6 +6,12 @@ Fly a front-facing chopper, lower dual winch ropes with hooks, and pick up crate
 
 Inspired by **Air Transporter**, the classic Flash game originally from [LudoBox.com](https://www.ludobox.com/).
 
+## Cargo rules
+
+- **Fragility** (`0`–`1`): early levels are invincible; later crates take impact/fall damage and can **fail the level**
+- **Loose pads**: set cargo in a wide zone
+- **Precision**: align with the ghost outline (position + orientation); snaps locked as static scenery when close enough
+
 ## Levels
 
 Five starter levels with drop pads. Progress (unlocked / completed / locked) is stored in **localStorage**.

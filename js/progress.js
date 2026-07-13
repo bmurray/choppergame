@@ -1,4 +1,4 @@
-import { LEVELS, getFirstLevelId } from "./levels.js?v=16";
+import { LEVELS, getFirstLevelId } from "./levels.js?v=37";
 
 const STORAGE_KEY = "choppergame.progress.v1";
 
@@ -39,8 +39,14 @@ export class Progress {
       // Always keep level 1 unlocked
       const first = getFirstLevelId();
       if (first) this.unlocked.add(first);
-      // Completed implies unlocked
+      // Completed implies unlocked; unlock next after each completed
       for (const id of this.completed) this.unlocked.add(id);
+      for (let i = 0; i < LEVELS.length - 1; i++) {
+        if (this.completed.has(LEVELS[i].id)) {
+          this.unlocked.add(LEVELS[i + 1].id);
+        }
+      }
+      this.save();
     } catch {
       this._default();
     }

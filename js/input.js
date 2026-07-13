@@ -97,6 +97,9 @@ export class Input {
     const dropLeft = this.pressed("KeyZ");
     const dropRight = this.pressed("KeyC");
     const dropBoth = this.pressed("KeyX");
+    // Held: block re-attach for that hook the whole time the key is down
+    const dropLeftHeld = this.down("KeyZ") || this.down("KeyX");
+    const dropRightHeld = this.down("KeyC") || this.down("KeyX");
 
     this._justPressed.clear();
 
@@ -109,6 +112,8 @@ export class Input {
       dropLeft,
       dropRight,
       dropBoth,
+      dropLeftHeld,
+      dropRightHeld,
     };
   }
 

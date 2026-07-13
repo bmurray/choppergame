@@ -396,3 +396,9 @@ body {
 .level-list::-webkit-scrollbar-track {
   background: transparent;
 }
+
+
+.menu-title--fail {
+  color: #ff8a8a;
+  letter-spacing: 0.12em;
+}

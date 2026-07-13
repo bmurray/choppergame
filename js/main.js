@@ -1,4 +1,4 @@
-import { Game } from "./game.js?v=16";
+import { Game } from "./game.js?v=37";
 
 const game = new Game();
 game.start();

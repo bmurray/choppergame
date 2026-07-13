@@ -1,14 +1,14 @@
-import { getNextLevelId } from "./levels.js?v=16";
+import { getNextLevelId } from "./levels.js?v=37";
 
 /**
- * DOM menus: level select + level complete.
- * Level rows are <div>s (not <button>) so flex layout is reliable.
+ * Menus: level select, complete, fail/retry.
  */
 export class LevelUI {
   /**
    * @param {object} handlers
    * @param {(levelId: string) => void} handlers.onSelectLevel
    * @param {(levelId: string) => void} handlers.onNextLevel
+   * @param {(levelId: string) => void} handlers.onRetryLevel
    * @param {() => void} handlers.onOpenSelect
    * @param {import("./progress.js").Progress} progress
    */
@@ -19,18 +19,23 @@ export class LevelUI {
     this.root = document.getElementById("menu");
     this.selectPanel = document.getElementById("level-select");
     this.completePanel = document.getElementById("level-complete");
+    this.failPanel = document.getElementById("level-fail");
     this.listEl = document.getElementById("level-list");
     this.completeTitle = document.getElementById("complete-title");
     this.completeSub = document.getElementById("complete-sub");
+    this.failTitle = document.getElementById("fail-title");
+    this.failSub = document.getElementById("fail-sub");
     this.nextBtn = document.getElementById("btn-next-level");
     this.selectBtn = document.getElementById("btn-level-select");
+    this.failRetryBtn = document.getElementById("btn-fail-retry");
+    this.failSelectBtn = document.getElementById("btn-fail-select");
     this.menuBtn = document.getElementById("btn-menu");
 
     this._completedId = null;
+    this._failedId = null;
 
     this.nextBtn?.addEventListener("click", (e) => {
       e.preventDefault();
-      e.stopPropagation();
       const next = this._completedId
         ? getNextLevelId(this._completedId)
         : null;
@@ -44,37 +49,48 @@ export class LevelUI {
 
     this.selectBtn?.addEventListener("click", (e) => {
       e.preventDefault();
-      e.stopPropagation();
+      this.showLevelSelect();
+    });
+
+    this.failRetryBtn?.addEventListener("click", (e) => {
+      e.preventDefault();
+      if (this._failedId) {
+        this.hide();
+        this.handlers.onRetryLevel(this._failedId);
+      }
+    });
+
+    this.failSelectBtn?.addEventListener("click", (e) => {
+      e.preventDefault();
       this.showLevelSelect();
     });
 
     this.menuBtn?.addEventListener("click", (e) => {
       e.preventDefault();
-      e.stopPropagation();
       this.handlers.onOpenSelect();
       this.showLevelSelect();
     });
   }
 
+  _hideAllPanels() {
+    this.selectPanel?.classList.add("is-hidden");
+    this.completePanel?.classList.add("is-hidden");
+    this.failPanel?.classList.add("is-hidden");
+  }
+
   showLevelSelect() {
     this._renderList();
     this.root?.classList.remove("is-hidden");
+    this._hideAllPanels();
     this.selectPanel?.classList.remove("is-hidden");
-    this.completePanel?.classList.add("is-hidden");
   }
 
-  /**
-   * @param {string} completedId
-   * @param {string} levelName
-   */
   showLevelComplete(completedId, levelName) {
     this._completedId = completedId;
     const next = getNextLevelId(completedId);
     const hasNext = !!(next && this.progress.isUnlocked(next));
 
-    if (this.completeTitle) {
-      this.completeTitle.textContent = "Level complete";
-    }
+    if (this.completeTitle) this.completeTitle.textContent = "Level complete";
     if (this.completeSub) {
       this.completeSub.textContent = hasNext
         ? `${levelName} finished. Ready for the next one?`
@@ -85,8 +101,24 @@ export class LevelUI {
     }
 
     this.root?.classList.remove("is-hidden");
-    this.selectPanel?.classList.add("is-hidden");
+    this._hideAllPanels();
     this.completePanel?.classList.remove("is-hidden");
+  }
+
+  /**
+   * @param {string} levelId
+   * @param {string} levelName
+   * @param {string} reason
+   */
+  showLevelFail(levelId, levelName, reason) {
+    this._failedId = levelId;
+    if (this.failTitle) this.failTitle.textContent = "Mission failed";
+    if (this.failSub) {
+      this.failSub.textContent = `${levelName}: ${reason}`;
+    }
+    this.root?.classList.remove("is-hidden");
+    this._hideAllPanels();
+    this.failPanel?.classList.remove("is-hidden");
   }
 
   hide() {
@@ -129,15 +161,12 @@ export class LevelUI {
 
       const body = document.createElement("div");
       body.className = "level-body";
-
       const name = document.createElement("div");
       name.className = "level-name";
       name.textContent = row.name;
-
       const desc = document.createElement("div");
       desc.className = "level-desc";
       desc.textContent = row.description;
-
       body.append(name, desc);
 
       const badge = document.createElement("div");

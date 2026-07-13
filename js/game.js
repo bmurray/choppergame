@@ -1,16 +1,16 @@
 import * as THREE from "three";
-import { Input } from "./input.js?v=16";
-import { Helicopter } from "./helicopter.js?v=16";
-import { World } from "./world.js?v=16";
-import { CargoSystem } from "./cargoSystem.js?v=16";
-import { ZoneSystem } from "./zones.js?v=16";
-import { Progress } from "./progress.js?v=16";
-import { LevelUI } from "./levelUI.js?v=16";
+import { Input } from "./input.js?v=37";
+import { Helicopter } from "./helicopter.js?v=37";
+import { World } from "./world.js?v=37";
+import { CargoSystem } from "./cargoSystem.js?v=37";
+import { ZoneSystem } from "./zones.js?v=37";
+import { Progress } from "./progress.js?v=37";
+import { LevelUI } from "./levelUI.js?v=37";
 import {
   getLevelById,
   getNextLevelId,
   getFirstLevelId,
-} from "./levels.js?v=16";
+} from "./levels.js?v=37";
 
 export class Game {
   constructor(container = document.body) {
@@ -60,23 +60,24 @@ export class Game {
     this.world = new World(this.scene);
     this.heli = new Helicopter(this.scene);
     this.scene.add(this.heli.group);
-    this.cargo = new CargoSystem(this.scene, (x) =>
-      this.world.getGroundHeight(x)
-    );
     this.zones = new ZoneSystem(this.scene, (x) =>
       this.world.getGroundHeight(x)
     );
+    // Cargo physics stands on terrain OR solid drop pads (no clipping through)
+    this.cargo = new CargoSystem(this.scene, (x) => this.zones.supportHeight(x));
 
     this.ui = new LevelUI(
       {
         onSelectLevel: (id) => this.startLevel(id),
         onNextLevel: (id) => this.startLevel(id),
+        onRetryLevel: (id) => this.startLevel(id),
         onOpenSelect: () => {
           this.playing = false;
         },
       },
       this.progress
     );
+    this._failArmed = false;
 
     this._applyAltitudeCap();
 
@@ -120,6 +121,7 @@ export class Game {
 
     this.currentLevelId = levelId;
     this._completeArmed = false;
+    this._failArmed = false;
     this._completeHold = 0;
 
     // Drop any hooks before clearing cargo
@@ -181,7 +183,13 @@ export class Game {
       this._altEl.textContent = `ALT ${this.heli.altitude.toFixed(0)}`;
     }
     if (this._spdEl) {
-      this._spdEl.textContent = `SPD ${this.heli.speed.toFixed(0)}`;
+      const load = this.heli._load ?? 0;
+      const pay = this.heli._payloadMass ?? 0;
+      const spd = this.heli.speed.toFixed(0);
+      this._spdEl.textContent =
+        pay > 0.15
+          ? `SPD ${spd} · LOAD ${Math.round(load * 100)}% (${pay.toFixed(0)}kg)`
+          : `SPD ${spd}`;
     }
     if (this._leftRopeEl) {
       const pct = Math.round(this.heli.leftRope.lengthRatio * 100);
@@ -211,49 +219,69 @@ export class Game {
       }
       let done = 0;
       let total = 0;
+      let fragile = false;
       for (const item of this.cargo.items) {
-        if (!item.targetZone) continue;
+        if (!item.needsDelivery) continue;
         total++;
-        if (item.delivered) done++;
+        if (item.delivered || item.locked) done++;
+        if (item.fragility > 0) fragile = true;
+      }
+      const bits = [];
+      if (total > 0) bits.push(`DELIVERED ${done}/${total}`);
+      if (fragile) {
+        const worst = Math.min(
+          ...this.cargo.items
+            .filter((i) => i.needsDelivery && !i.broken)
+            .map((i) => i.integrity),
+          1
+        );
+        bits.push(`CARGO ${Math.round(worst * 100)}%`);
       }
       this._objEl.textContent =
-        total > 0 ? `DELIVERED ${done}/${total}` : level.description;
+        bits.join(" · ") || level.description;
     }
   }
 
   _checkObjectives(dt) {
-    if (!this.currentLevelId || this._completeArmed) return;
+    if (!this.currentLevelId || this._completeArmed || this._failArmed) return;
+
+    // Cargo destroyed → fail
+    if (this.cargo.anyBroken()) {
+      this._onLevelFail("Cargo destroyed — land more gently next time.");
+      return;
+    }
 
     let total = 0;
     let done = 0;
     for (const item of this.cargo.items) {
-      if (!item.targetZone) continue;
+      if (!item.needsDelivery) continue;
       total++;
+
+      // Loose pad delivery (not precision cargos)
       if (
+        item.targetZone &&
+        !item.precision &&
         !item.delivered &&
         this.zones.isDelivered(item, item.targetZone)
       ) {
         item.delivered = true;
-        // Soft snap visual: dim? keep for now
       }
-      if (item.delivered) done++;
+
+      if (item.delivered || item.locked) done++;
     }
 
     this._updateObjectiveHud();
 
     if (total > 0 && done >= total) {
       this._completeHold += dt;
-      // Brief settle so a bounce doesn't false-trigger
-      if (this._completeHold >= 0.65) {
-        this._onLevelComplete();
-      }
+      if (this._completeHold >= 0.55) this._onLevelComplete();
     } else {
       this._completeHold = 0;
     }
   }
 
   _onLevelComplete() {
-    if (this._completeArmed || !this.currentLevelId) return;
+    if (this._completeArmed || this._failArmed || !this.currentLevelId) return;
     this._completeArmed = true;
     this.playing = false;
 
@@ -267,6 +295,21 @@ export class Game {
     );
   }
 
+  /**
+   * @param {string} reason
+   */
+  _onLevelFail(reason) {
+    if (this._failArmed || this._completeArmed || !this.currentLevelId) return;
+    this._failArmed = true;
+    this.playing = false;
+    const level = getLevelById(this.currentLevelId);
+    this.ui.showLevelFail(
+      this.currentLevelId,
+      level?.name ?? "Level",
+      reason
+    );
+  }
+
   _loop() {
     this._raf = requestAnimationFrame(this._loop);
     const dt = Math.min(this.clock.getDelta(), 0.05);
@@ -274,8 +317,13 @@ export class Game {
 
     if (this.playing) {
       const state = this.input.getState();
-      this.heli.update(dt, state, (x) => this.world.getGroundHeight(x));
-      this.cargo.update(dt, this.heli);
+      // Winch motion first so hooks track the heli, then latch, then flight
+      // feels the payload on the same frame it attaches.
+      const floorAt = (x) => this.zones.supportHeight(x);
+      this.heli.updateWinches(dt, state, floorAt);
+      this.cargo.update(dt, this.heli, this.zones);
+      // Same solid floors as cargo so hanging/pad support agrees
+      this.heli.updateFlight(dt, state, floorAt);
       this.heli.leftRope.refreshPinned(this.heli._attachWorldL);
       this.heli.rightRope.refreshPinned(this.heli._attachWorldR);
       this._updateCamera(dt);

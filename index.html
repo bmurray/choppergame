@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ChopperGame</title>
-    <link rel="stylesheet" href="css/style.css?v=16" />
+    <link rel="stylesheet" href="css/style.css?v=37" />
     <script type="importmap">
       {
         "imports": {
@@ -79,8 +79,23 @@
           </button>
         </div>
       </div>
+
+      <div id="level-fail" class="menu-card menu-card--narrow is-hidden">
+        <header class="menu-header">
+          <h1 id="fail-title" class="menu-title menu-title--fail">Mission failed</h1>
+          <p id="fail-sub" class="menu-subtitle">Cargo destroyed.</p>
+        </header>
+        <div class="menu-actions">
+          <button type="button" id="btn-fail-retry" class="btn btn-primary">
+            Retry level
+          </button>
+          <button type="button" id="btn-fail-select" class="btn btn-secondary">
+            Level select
+          </button>
+        </div>
+      </div>
     </div>
 
-    <script type="module" src="js/main.js?v=16"></script>
+    <script type="module" src="js/main.js?v=37"></script>
   </body>
 </html>

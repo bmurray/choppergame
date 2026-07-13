@@ -1,27 +1,18 @@
 /**
- * Level definitions for ChopperGame.
+ * Level definitions.
  *
- * Home helipad is at x ≈ 0. Drop zones should sit clear of that pad
- * (roughly |x| > 12) so objectives are not stacked on the spawn deck.
+ * Cargo fields:
+ * - targetZone: loose pad delivery (wide)
+ * - precision: { x, y?, angle, posTol, angleTol } — snap-lock placement
+ * - fragility: 0 invincible … 1 very fragile (impact/fall fails level)
  */
 
-/** @typedef {{ id: string, x: number, halfWidth: number, label?: string, color?: number }} LevelZone */
-/** @typedef {object} LevelCargo */
-/** @typedef {{
- *   id: string,
- *   name: string,
- *   description: string,
- *   heliX?: number,
- *   zones: LevelZone[],
- *   cargos: LevelCargo[],
- * }} LevelDef */
-
-/** @type {LevelDef[]} */
+/** @type {import('./levels.js').LevelDef[] | object[]} */
 export const LEVELS = [
   {
     id: "1",
     name: "First Lift",
-    description: "Hook the supply crate to the right and set it on the blue drop pad.",
+    description: "Tutorial: haul the invincible crate to the blue pad.",
     heliX: 0,
     zones: [
       { id: "pad", x: 22, halfWidth: 4.5, label: "DROP", color: 0x3d8bfd },
@@ -33,6 +24,7 @@ export const LEVELS = [
         size: { x: 0.9, y: 0.9, z: 0.9 },
         mass: 1.4,
         color: 0xb85050,
+        fragility: 0,
         targetZone: "pad",
         liftPoints: [{ id: "eye", local: { x: 0, y: 0.52, z: 0 } }],
       },
@@ -41,7 +33,7 @@ export const LEVELS = [
   {
     id: "2",
     name: "Two Hooks",
-    description: "Latch both winches on the dual-ring crate. Deliver to the far pad.",
+    description: "Use both winches. Still tough as nails.",
     heliX: 0,
     zones: [
       { id: "pad", x: 26, halfWidth: 5, label: "DROP", color: 0x3d8bfd },
@@ -53,6 +45,7 @@ export const LEVELS = [
         size: { x: 2.2, y: 1.3, z: 1.4 },
         mass: 3.5,
         color: 0xc49a4a,
+        fragility: 0,
         targetZone: "pad",
         liftPoints: [
           { id: "left", local: { x: -0.85, y: 0.72, z: 0 } },
@@ -64,7 +57,7 @@ export const LEVELS = [
   {
     id: "3",
     name: "Double Drop",
-    description: "Haul both crates east onto the shared drop pad.",
+    description: "Two crates. Nearly indestructible — still, land gently.",
     heliX: 0,
     zones: [
       { id: "pad", x: 30, halfWidth: 6, label: "PAD", color: 0x3d8bfd },
@@ -76,6 +69,7 @@ export const LEVELS = [
         size: { x: 1.1, y: 1.1, z: 1.1 },
         mass: 2,
         color: 0x6b8f71,
+        fragility: 0.12,
         targetZone: "pad",
         liftPoints: [{ id: "top", local: { x: 0, y: 0.6, z: 0 } }],
       },
@@ -85,6 +79,7 @@ export const LEVELS = [
         size: { x: 1.0, y: 1.2, z: 1.0 },
         mass: 2.2,
         color: 0xb85050,
+        fragility: 0.12,
         targetZone: "pad",
         liftPoints: [{ id: "eye", local: { x: 0, y: 0.65, z: 0 } }],
       },
@@ -92,8 +87,8 @@ export const LEVELS = [
   },
   {
     id: "4",
-    name: "Split Delivery",
-    description: "Blue crate → blue pad (west). Gold crate → gold pad (east).",
+    name: "Handle with Care",
+    description: "Fragile loads. High drops will wreck them and fail the level.",
     heliX: 0,
     zones: [
       { id: "blue", x: -20, halfWidth: 4.5, label: "BLUE", color: 0x3d8bfd },
@@ -106,6 +101,7 @@ export const LEVELS = [
         size: { x: 1.2, y: 1.0, z: 1.1 },
         mass: 2,
         color: 0x4a7ab5,
+        fragility: 0.55,
         targetZone: "blue",
         liftPoints: [{ id: "top", local: { x: 0, y: 0.55, z: 0 } }],
       },
@@ -115,6 +111,7 @@ export const LEVELS = [
         size: { x: 1.2, y: 1.0, z: 1.1 },
         mass: 2,
         color: 0xc9a227,
+        fragility: 0.55,
         targetZone: "gold",
         liftPoints: [{ id: "top", local: { x: 0, y: 0.55, z: 0 } }],
       },
@@ -122,23 +119,103 @@ export const LEVELS = [
   },
   {
     id: "5",
-    name: "Heavy Haul",
-    description: "Dual-hook the heavy pallet and set it on the far yard pad.",
+    name: "Precision Fit",
+    description:
+      "Seat the crate in the marked slot — position and orientation. Ghost shows the target.",
     heliX: 0,
     zones: [
-      { id: "pad", x: 34, halfWidth: 5.5, label: "YARD", color: 0x3d8bfd },
+      {
+        id: "slot",
+        x: 28,
+        halfWidth: 2.2,
+        label: "SLOT",
+        color: 0x7ec8ff,
+        type: "precision",
+        angle: 0,
+      },
     ],
     cargos: [
       {
-        name: "pallet",
-        x: 11,
-        size: { x: 2.6, y: 0.9, z: 1.5 },
-        mass: 5,
-        color: 0x8b6914,
-        targetZone: "pad",
+        name: "module",
+        x: 12,
+        size: { x: 1.6, y: 1.2, z: 1.3 },
+        mass: 3.2,
+        color: 0x6a8faf,
+        fragility: 0.35,
+        precision: {
+          x: 28,
+          angle: 0,
+          posTol: 1.5,
+          angleTol: 0.4,
+          zoneId: "slot",
+        },
         liftPoints: [
-          { id: "left", local: { x: -1.05, y: 0.55, z: 0 } },
-          { id: "right", local: { x: 1.05, y: 0.55, z: 0 } },
+          { id: "left", local: { x: -0.6, y: 0.65, z: 0 } },
+          { id: "right", local: { x: 0.6, y: 0.65, z: 0 } },
+        ],
+      },
+    ],
+  },
+  {
+    id: "6",
+    name: "Glass Run",
+    description:
+      "Fragile + precision. Soft landings, upright only — match the ghost (top up).",
+    heliX: 0,
+    zones: [
+      {
+        id: "dock",
+        x: 32,
+        halfWidth: 2.2,
+        label: "DOCK",
+        color: 0xff88aa,
+        type: "precision",
+        angle: 0,
+      },
+    ],
+    cargos: [
+      {
+        name: "glass",
+        x: 11,
+        size: { x: 1.4, y: 1.5, z: 1.0 },
+        mass: 2.4,
+        color: 0xaaccff,
+        fragility: 0.75,
+        precision: {
+          x: 32,
+          angle: 0,
+          posTol: 1.6,
+          angleTol: 0.4,
+          zoneId: "dock",
+        },
+        liftPoints: [
+          { id: "left", local: { x: -0.55, y: 0.8, z: 0 } },
+          { id: "right", local: { x: 0.55, y: 0.8, z: 0 } },
+        ],
+      },
+    ],
+  },
+  {
+    id: "7",
+    name: "Heavy Lift",
+    description:
+      "Haul the concrete slab with BOTH hooks. It will sag hard — keep climb in and go slow.",
+    heliX: 0,
+    zones: [
+      { id: "yard", x: 36, halfWidth: 6, label: "YARD", color: 0x8899aa },
+    ],
+    cargos: [
+      {
+        name: "slab",
+        x: 12,
+        size: { x: 3.4, y: 0.85, z: 1.9 },
+        mass: 28,
+        color: 0x5a6068,
+        fragility: 0,
+        targetZone: "yard",
+        liftPoints: [
+          { id: "left", local: { x: -1.35, y: 0.42, z: 0 } },
+          { id: "right", local: { x: 1.35, y: 0.42, z: 0 } },
         ],
       },
     ],

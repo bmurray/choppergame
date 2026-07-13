@@ -24,6 +24,8 @@ export class Rope {
     this.freewheeling = false;
     /** Seconds before a free hook can latch again after drop. */
     this.attachCooldown = 0;
+    /** While true (release key held), this hook will not latch. */
+    this.releaseHeld = false;
     /** Distance from cable end (last point) to grab tip along rope. */
     this.hookTipOffset = 0.22;
     /** @type {{ liftable: import("./cargo.js").Liftable, liftPointId: string } | null} */
@@ -32,10 +34,11 @@ export class Rope {
 
     /** Optional world-space pin for the free end (lift point). */
     this._endPin = null;
+    this._tipTarget = null;
 
     this.gravity = new THREE.Vector3(0, -28, 0);
     this.damping = 0.97;
-    this.constraintIterations = 5;
+    this.constraintIterations = 8;
     this.groundOffset = 0.08;
 
     /** @type {THREE.Vector3[]} */
@@ -144,6 +147,7 @@ export class Rope {
     }
     this.cargo = null;
     this._endPin = null;
+    this._tipTarget = null;
     this.hookOpen = true;
     this.freewheeling = false; // don't pay out; just release
     // Prevent instant re-latch while still overlapping the ring
@@ -154,6 +158,7 @@ export class Rope {
   get canAttach() {
     return (
       !this.cargo &&
+      !this.releaseHeld &&
       !this.isStowed &&
       this.attachCooldown <= 0 &&
       this.length >= 0.35
@@ -166,6 +171,7 @@ export class Rope {
   setEndPin(worldPos) {
     if (!worldPos) {
       this._endPin = null;
+      this._tipTarget = null;
       return;
     }
     if (!this._endPin) this._endPin = new THREE.Vector3();
@@ -192,7 +198,10 @@ export class Rope {
    * @param {(x: number, z: number) => number} [getGroundHeight]
    */
   update(attachWorld, dt, ropeAxis, heliVelocity, getGroundHeight) {
-    if (this.attachCooldown > 0) {
+    if (this.releaseHeld) {
+      // Keep blocked the whole time the release key is held
+      this.attachCooldown = Math.max(this.attachCooldown, 0.15);
+    } else if (this.attachCooldown > 0) {
       this.attachCooldown = Math.max(0, this.attachCooldown - dt);
     }
 
@@ -218,12 +227,10 @@ export class Rope {
         maxNow
       );
       if (this.length >= maxNow - 1e-4) this.freewheeling = false;
-    } else if (!this.cargo && this.length > maxNow) {
-      this.length = Math.min(
-        this.length,
-        THREE.MathUtils.lerp(this.length, maxNow, 1 - Math.pow(0.001, dt))
-      );
-      if (this.length > maxNow) this.length = maxNow;
+    } else if (!this.cargo && this.length > maxNow + 1.5) {
+      // Only trim empty ropes that are wildly longer than hang room —
+      // never nibble length during normal flight.
+      this.length = THREE.MathUtils.lerp(this.length, maxNow + 0.5, 1 - Math.exp(-1.2 * dt));
     }
 
     if (this.length <= 1e-4) {
@@ -263,9 +270,11 @@ export class Rope {
         continue;
       }
 
-      p.x += vx + this.gravity.x * dt * dt;
-      p.y += vy + this.gravity.y * dt * dt;
-      p.z += vz + this.gravity.z * dt * dt;
+      // Less belly when carrying (pin will straighten further if taut)
+      const gScale = this._endPin ? 0.25 : 1;
+      p.x += vx + this.gravity.x * dt * dt * gScale;
+      p.y += vy + this.gravity.y * dt * dt * gScale;
+      p.z += vz + this.gravity.z * dt * dt * gScale;
 
       if (heliVelocity) {
         const couple = 0.015 * (i / (n - 1));
@@ -334,7 +343,65 @@ export class Rope {
       }
     }
 
+    this._tightenVisual(attachWorld);
     this._updateVisuals();
+  }
+
+  /**
+   * Pull intermediate points onto the winch→cable-end chord when taut.
+   */
+  _tightenVisual(attachWorld) {
+    if (!this._endPin || this.length < 1e-4) return;
+    const n = this.points.length;
+    const span = attachWorld.distanceTo(this._endPin);
+    if (span < 1e-4) return;
+
+    const ratio = span / Math.max(this.length, 1e-4);
+    // 0 loose → 1 bar-straight
+    const taut = THREE.MathUtils.smoothstep(ratio, 0.78, 0.97);
+    if (taut < 0.04) return;
+
+    // Use span-based rest so segments don't force a longer catenary than the chord
+    const rest = span / this.segmentCount;
+    for (let iter = 0; iter < 5; iter++) {
+      this.points[0].copy(attachWorld);
+      this.points[n - 1].copy(this._endPin);
+      for (let i = 0; i < this.segmentCount; i++) {
+        const a = this.points[i];
+        const b = this.points[i + 1];
+        this._tmp.subVectors(b, a);
+        const dist = this._tmp.length() || 1e-6;
+        const corr = (dist - rest) / dist;
+        if (i === 0) {
+          b.x -= this._tmp.x * corr;
+          b.y -= this._tmp.y * corr;
+          b.z -= this._tmp.z * corr;
+        } else if (i + 1 === n - 1) {
+          a.x += this._tmp.x * corr;
+          a.y += this._tmp.y * corr;
+          a.z += this._tmp.z * corr;
+        } else {
+          const hx = this._tmp.x * corr * 0.5;
+          const hy = this._tmp.y * corr * 0.5;
+          const hz = this._tmp.z * corr * 0.5;
+          a.x += hx;
+          a.y += hy;
+          a.z += hz;
+          b.x -= hx;
+          b.y -= hy;
+          b.z -= hz;
+        }
+      }
+    }
+    this.points[0].copy(attachWorld);
+    this.points[n - 1].copy(this._endPin);
+
+    for (let i = 1; i < n - 1; i++) {
+      const u = i / (n - 1);
+      this._tmp.lerpVectors(attachWorld, this._endPin, u);
+      this.points[i].lerp(this._tmp, taut * 0.95);
+      this.prev[i].copy(this.points[i]);
+    }
   }
 
   /**
@@ -346,41 +413,7 @@ export class Rope {
     this.points[0].copy(attachWorld);
     if (this._endPin) {
       this.points[this.points.length - 1].copy(this._endPin);
-      const n = this.points.length;
-      const rest = this.length / this.segmentCount;
-      for (let iter = 0; iter < 3; iter++) {
-        this.points[0].copy(attachWorld);
-        this.points[n - 1].copy(this._endPin);
-        for (let i = 0; i < this.segmentCount; i++) {
-          const a = this.points[i];
-          const b = this.points[i + 1];
-          this._tmp.subVectors(b, a);
-          const dist = this._tmp.length() || 0.0001;
-          const corr = (dist - rest) / dist;
-          const pinnedA = i === 0;
-          const pinnedB = i + 1 === n - 1;
-          if (pinnedA && !pinnedB) {
-            b.x -= this._tmp.x * corr;
-            b.y -= this._tmp.y * corr;
-            b.z -= this._tmp.z * corr;
-          } else if (pinnedB && !pinnedA) {
-            a.x += this._tmp.x * corr;
-            a.y += this._tmp.y * corr;
-            a.z += this._tmp.z * corr;
-          } else if (!pinnedA && !pinnedB) {
-            const hx = this._tmp.x * corr * 0.5;
-            const hy = this._tmp.y * corr * 0.5;
-            const hz = this._tmp.z * corr * 0.5;
-            a.x += hx;
-            a.y += hy;
-            a.z += hz;
-            b.x -= hx;
-            b.y -= hy;
-            b.z -= hz;
-          }
-        }
-      }
-      this.points[n - 1].copy(this._endPin);
+      this._tightenVisual(attachWorld);
     }
     this._updateVisuals();
   }
@@ -408,20 +441,19 @@ export class Rope {
 
     const last = this.points[this.points.length - 1];
     const prev = this.points[this.points.length - 2];
+    // Hook body mounts at cable end; tip points at lift ring when carrying
     this.hook.position.copy(last);
-    // Prefer pointing tip toward cargo pin target when carrying
-    if (this._endPin && this.cargo) {
-      this._tmp.subVectors(this._endPin, last);
-      // tip is beyond cable end along winch→tip; reconstruct tip direction
-      // endPin is near tip; actually endPin IS cable end. Point hook along
-      // last segment toward gravity/load: from prev through last.
-      this._tmp.subVectors(last, prev);
+    if (this._tipTarget && this.cargo) {
+      this._tmp.subVectors(this._tipTarget, last);
     } else {
       this._tmp.subVectors(last, prev);
     }
-    if (this._tmp.lengthSq() > 1e-6) {
-      this.hook.quaternion.setFromUnitVectors(this._down, this._tmp.normalize());
+    if (this._tmp.lengthSq() < 1e-8) {
+      this._tmp.set(0, -1, 0);
+    } else {
+      this._tmp.normalize();
     }
+    this.hook.quaternion.setFromUnitVectors(this._down, this._tmp);
   }
 
   _setDeployedVisible(visible) {
@@ -444,6 +476,9 @@ export class Rope {
    * This is what should meet lift rings — not the cable end itself.
    */
   getHookTipPosition(out = new THREE.Vector3()) {
+    if (this._tipTarget && this.cargo) {
+      return out.copy(this._tipTarget);
+    }
     const n = this.points.length;
     const last = this.points[n - 1];
     const prev = this.points[Math.max(0, n - 2)];
@@ -468,17 +503,57 @@ export class Rope {
    * @param {THREE.Vector3} tipWorld
    * @param {THREE.Vector3} winchWorld
    */
+  /**
+   * Move free hook tip by world delta (surface collision). Adjusts last verlet point.
+   * @param {THREE.Vector3} corr
+   * @param {THREE.Vector3} [normal]
+   */
+  applyTipWorldCorrection(corr, normal = null) {
+    if (this.cargo || this.isStowed || this.length < 0.15) return;
+    const n = this.points.length;
+    const last = this.points[n - 1];
+    const prev = this.prev[n - 1];
+    last.x += corr.x;
+    last.y += corr.y;
+    last.z += corr.z;
+    // Kill velocity into the surface (verlet: prev tracks position)
+    if (normal && normal.lengthSq() > 1e-8) {
+      const vx = last.x - prev.x;
+      const vy = last.y - prev.y;
+      const vn = vx * normal.x + vy * normal.y;
+      if (vn < 0) {
+        prev.x = last.x - (vx - vn * normal.x);
+        prev.y = last.y - (vy - vn * normal.y);
+      } else {
+        // friction: damp tangential
+        prev.x = last.x - vx * 0.55;
+        prev.y = last.y - vy * 0.55;
+      }
+    } else {
+      prev.x = last.x - (last.x - prev.x) * 0.4;
+      prev.y = last.y - (last.y - prev.y) * 0.4;
+    }
+    // Keep a couple of nearby segments from staying buried
+    if (n > 2) {
+      this.points[n - 2].x += corr.x * 0.35;
+      this.points[n - 2].y += corr.y * 0.35;
+    }
+  }
+
   pinCableEndForTip(tipWorld, winchWorld) {
+    if (!this._endPin) this._endPin = new THREE.Vector3();
+    if (!this._tipTarget) this._tipTarget = new THREE.Vector3();
+    this._tipTarget.copy(tipWorld);
+
     this._tmp.subVectors(tipWorld, winchWorld);
     const dist = this._tmp.length();
-    if (!this._endPin) this._endPin = new THREE.Vector3();
     if (dist < 1e-5) {
       this._endPin.copy(tipWorld);
       return;
     }
     this._tmp.multiplyScalar(1 / dist);
-    // Keep a tiny mount stub so the last link meets the hook body
-    const back = Math.min(this.hookTipOffset, dist * 0.85);
+    // Cable mount sits exactly hookTipOffset back from the ring along the chord
+    const back = Math.min(this.hookTipOffset, dist * 0.95);
     this._endPin.copy(tipWorld).addScaledVector(this._tmp, -back);
   }
 
