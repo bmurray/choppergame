@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Helicoptee</title>
+    <link rel="stylesheet" href="css/style.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.172.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.172.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="hud">
+      <div id="title">HELICOPTEE</div>
+      <div id="stats">
+        <span id="altitude">ALT 0</span>
+        <span id="speed">SPD 0</span>
+        <span id="left-rope">L-ROPE 0%</span>
+        <span id="right-rope">R-ROPE 0%</span>
+      </div>
+      <div id="help">
+        <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> fly ·
+        <kbd>Q</kbd><kbd>A</kbd> left rope ·
+        <kbd>E</kbd><kbd>D</kbd> right rope ·
+        <kbd>W</kbd><kbd>S</kbd> both ·
+        <kbd>Z</kbd>/<kbd>C</kbd>/<kbd>X</kbd> drop L/R/both ·
+        <kbd>Space</kbd> equalize · hooks auto-latch onto lift rings
+      </div>
+    </div>
+    <div id="overlay" class="hidden">
+      <p>Click to play</p>
+    </div>
+    <!-- cache-bust modules so control changes always reload -->
+    <script type="module" src="js/main.js?v=9"></script>
+  </body>
+</html>
