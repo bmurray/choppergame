@@ -32,8 +32,12 @@ export class Liftable {
     color = 0xc2a05a,
     liftPoints = [{ id: "center", local: { x: 0, y: 0.55, z: 0 } }],
     name = "crate",
+    targetZone = null,
   }) {
     this.name = name;
+    /** @type {string | null} Zone id this cargo must be delivered to */
+    this.targetZone = targetZone;
+    this.delivered = false;
     this.size = {
       x: size.x,
       y: size.y,
@@ -577,5 +581,17 @@ export class Liftable {
   finalize() {
     this.recordLiftHistory();
     this._syncMesh();
+  }
+
+  dispose() {
+    this.detachAll();
+    this.group.removeFromParent();
+    this.group.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) {
+        if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose());
+        else o.material.dispose();
+      }
+    });
   }
 }

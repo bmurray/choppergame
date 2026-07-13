@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { Liftable } from "./cargo.js?v=9";
+import { Liftable } from "./cargo.js?v=16";
 
 /**
  * Spawns and simulates liftable objects; handles hook latching at the hook tip.
@@ -18,64 +18,23 @@ export class CargoSystem {
     this.constraintIterations = 6;
     this._hook = new THREE.Vector3();
     this._winch = new THREE.Vector3();
-
-    this._spawnDefaults();
   }
 
-  _spawnDefaults() {
-    this.spawn({
-      name: "dual-crate",
-      x: 10,
-      size: { x: 2.2, y: 1.3, z: 1.4 },
-      mass: 3.5,
-      color: 0xc49a4a,
-      liftPoints: [
-        { id: "left", local: { x: -0.85, y: 0.72, z: 0 } },
-        { id: "right", local: { x: 0.85, y: 0.72, z: 0 } },
-      ],
-    });
+  clear() {
+    for (const item of this.items) {
+      item.dispose();
+    }
+    this.items = [];
+  }
 
-    this.spawn({
-      name: "single-box",
-      x: 16,
-      size: { x: 1.1, y: 1.1, z: 1.1 },
-      mass: 2,
-      color: 0x6b8f71,
-      liftPoints: [{ id: "top", local: { x: 0, y: 0.6, z: 0 } }],
-    });
-
-    this.spawn({
-      name: "pallet",
-      x: 22,
-      size: { x: 2.6, y: 0.9, z: 1.5 },
-      mass: 4.5,
-      color: 0x8b6914,
-      liftPoints: [
-        { id: "left", local: { x: -1.05, y: 0.55, z: 0 } },
-        { id: "right", local: { x: 1.05, y: 0.55, z: 0 } },
-      ],
-    });
-
-    this.spawn({
-      name: "supply",
-      x: 5,
-      size: { x: 0.9, y: 0.9, z: 0.9 },
-      mass: 1.4,
-      color: 0xb85050,
-      liftPoints: [{ id: "eye", local: { x: 0, y: 0.52, z: 0 } }],
-    });
-
-    this.spawn({
-      name: "far-crate",
-      x: 40,
-      size: { x: 1.8, y: 1.5, z: 1.3 },
-      mass: 3,
-      color: 0x4a6fa5,
-      liftPoints: [
-        { id: "left", local: { x: -0.7, y: 0.82, z: 0 } },
-        { id: "right", local: { x: 0.7, y: 0.82, z: 0 } },
-      ],
-    });
+  /**
+   * @param {object[]} cargos
+   */
+  load(cargos) {
+    this.clear();
+    for (const opts of cargos) {
+      this.spawn(opts);
+    }
   }
 
   /**
@@ -116,13 +75,11 @@ export class CargoSystem {
           this.items[a].collideBox(this.items[b]);
         }
       }
-      // Position only here — multi-pass friction was killing tumble
       for (const item of this.items) {
         item.correctGroundPenetration(this.getGroundHeight);
       }
     }
 
-    // Once per frame: bounce + friction impulses (rolling / tipping)
     for (const item of this.items) {
       item.resolveGroundVelocity(this.getGroundHeight);
     }
@@ -142,13 +99,13 @@ export class CargoSystem {
   _tryAttach(rope, heli) {
     if (!rope?.canAttach) return;
 
-    // Latch using the hook TIP, not the cable end above it
     rope.getHookTipPosition(this._hook);
 
     let best = null;
     let bestItem = null;
 
     for (const item of this.items) {
+      if (item.delivered) continue;
       const hit = item.nearestFreeLiftPoint(this._hook, this.attachRadius);
       if (hit && (!best || hit.dist < best.dist)) {
         best = hit;
@@ -162,10 +119,8 @@ export class CargoSystem {
       rope.side === "left" ? heli._attachWorldL : heli._attachWorldR;
     const lift = bestItem.getLiftPointWorld(best.id, this._winch);
 
-    // Snug cable to the hook tip so the load feels connected (tiny slack only)
     const cableNeeded = rope.cableLengthForTip(lift, winch);
     const snug = Math.min(rope.maxLength, Math.max(0, cableNeeded + 0.04));
-    // Take up excess length on latch; only pay out if rope was too short
     rope.length = snug;
 
     bestItem.attach(best.id, rope);
@@ -173,7 +128,6 @@ export class CargoSystem {
   }
 
   /**
-   * Max distance winch → lift ring = cable length + hook tip length.
    * @param {import("./rope.js").Rope} rope
    * @param {import("./helicopter.js").Helicopter} heli
    */
@@ -182,7 +136,6 @@ export class CargoSystem {
     const { liftable, liftPointId } = rope.cargo;
     const winch =
       rope.side === "left" ? heli._attachWorldL : heli._attachWorldR;
-    // Taut reach: cable + short hook. Slightly tight so it doesn't "float" on slack.
     const maxReach = rope.length + rope.hookTipOffset * 0.92;
     liftable.applyRopeConstraintWithWinch(
       winch,
@@ -194,7 +147,6 @@ export class CargoSystem {
   }
 
   /**
-   * Pin cable end so the hook tip sits in the lift ring.
    * @param {import("./rope.js").Rope} rope
    * @param {import("./helicopter.js").Helicopter} heli
    */
@@ -209,11 +161,9 @@ export class CargoSystem {
       rope.side === "left" ? heli._attachWorldL : heli._attachWorldR;
     rope.pinCableEndForTip(lift, winch);
 
-    // Take up obvious excess cable so it doesn't look disconnected while carrying
     const span = rope.cableLengthForTip(lift, winch);
     if (rope.length > span + 0.18) {
       rope.length += (span + 0.05 - rope.length) * 0.15;
     }
   }
 }
-

@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Helicoptee</title>
-    <link rel="stylesheet" href="css/style.css" />
+    <title>ChopperGame</title>
+    <link rel="stylesheet" href="css/style.css?v=16" />
     <script type="importmap">
       {
         "imports": {
@@ -15,27 +15,72 @@
     </script>
   </head>
   <body>
-    <div id="hud">
-      <div id="title">HELICOPTEE</div>
-      <div id="stats">
-        <span id="altitude">ALT 0</span>
-        <span id="speed">SPD 0</span>
-        <span id="left-rope">L-ROPE 0%</span>
-        <span id="right-rope">R-ROPE 0%</span>
+    <!-- 3D canvas is injected here by Game -->
+    <div id="game-root"></div>
+
+    <!-- In-game HUD (above canvas, below menus) -->
+    <div id="hud" aria-hidden="false">
+      <div class="hud-top">
+        <div class="hud-left">
+          <div class="hud-brand">CHOPPERGAME</div>
+          <div id="level-label" class="hud-level">LVL —</div>
+          <div id="objective" class="hud-objective"></div>
+        </div>
+        <div class="hud-right">
+          <div id="altitude" class="hud-stat">ALT 0</div>
+          <div id="speed" class="hud-stat">SPD 0</div>
+          <div id="left-rope" class="hud-stat">L-ROPE 0%</div>
+          <div id="right-rope" class="hud-stat">R-ROPE 0%</div>
+          <button type="button" id="btn-menu" class="hud-btn">Levels</button>
+        </div>
       </div>
-      <div id="help">
-        <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> fly ·
-        <kbd>Q</kbd><kbd>A</kbd> left rope ·
-        <kbd>E</kbd><kbd>D</kbd> right rope ·
-        <kbd>W</kbd><kbd>S</kbd> both ·
-        <kbd>Z</kbd>/<kbd>C</kbd>/<kbd>X</kbd> drop L/R/both ·
-        <kbd>Space</kbd> equalize · hooks auto-latch onto lift rings
+      <div class="hud-bottom">
+        <div id="help" class="hud-help">
+          <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> fly ·
+          <kbd>Q</kbd><kbd>A</kbd> left ·
+          <kbd>E</kbd><kbd>D</kbd> right ·
+          <kbd>W</kbd><kbd>S</kbd> both ·
+          <kbd>Z</kbd><kbd>C</kbd><kbd>X</kbd> drop ·
+          <kbd>Space</kbd> equalize ·
+          <kbd>Esc</kbd> menu
+        </div>
       </div>
     </div>
-    <div id="overlay" class="hidden">
-      <p>Click to play</p>
+
+    <!-- Fullscreen menus -->
+    <div id="menu" class="menu" role="dialog" aria-modal="true">
+      <div class="menu-backdrop"></div>
+
+      <div id="level-select" class="menu-card">
+        <header class="menu-header">
+          <h1 class="menu-title">ChopperGame</h1>
+          <p class="menu-subtitle">
+            Based on Air Transporter (LudoBox).<br />
+            Deliver cargo with dual winch hooks.
+          </p>
+        </header>
+        <div id="level-list" class="level-list" role="list"></div>
+        <footer class="menu-footer">
+          Progress is saved in this browser.
+        </footer>
+      </div>
+
+      <div id="level-complete" class="menu-card menu-card--narrow is-hidden">
+        <header class="menu-header">
+          <h1 id="complete-title" class="menu-title">Level complete</h1>
+          <p id="complete-sub" class="menu-subtitle">Nice flying.</p>
+        </header>
+        <div class="menu-actions">
+          <button type="button" id="btn-next-level" class="btn btn-primary">
+            Next level
+          </button>
+          <button type="button" id="btn-level-select" class="btn btn-secondary">
+            Level select
+          </button>
+        </div>
+      </div>
     </div>
-    <!-- cache-bust modules so control changes always reload -->
-    <script type="module" src="js/main.js?v=9"></script>
+
+    <script type="module" src="js/main.js?v=16"></script>
   </body>
 </html>

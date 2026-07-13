@@ -17,6 +17,7 @@ export class World {
     this.scene = scene;
     this._beacon = null;
     this._facade = null;
+    this.helipadTopY = null;
     this._addLights();
     this._addSky();
     this._addTerrain();
@@ -54,8 +55,13 @@ export class World {
       Math.sin(x * 0.035) * 2.2 +
       Math.sin(x * 0.09 + 1.3) * 0.9 +
       Math.cos(x * 0.02) * 1.1;
-    const pad = 1 - THREE.MathUtils.smoothstep(12, 28, Math.abs(x));
-    return Math.max(0, hills * (1 - pad));
+    const flat = 1 - THREE.MathUtils.smoothstep(12, 28, Math.abs(x));
+    let y = Math.max(0, hills * (1 - flat));
+    // Raised home helipad deck (set in _addTerrain)
+    if (this.helipadTopY != null && Math.abs(x) <= 7.1) {
+      y = Math.max(y, this.helipadTopY);
+    }
+    return y;
   }
 
   _addTerrain() {
@@ -103,36 +109,73 @@ export class World {
     ground.position.z = groundZ;
     this.scene.add(ground);
 
-    // Landing pad (slightly above terrain to avoid pad/ground fighting)
+    // Home helipad — raised deck so it never z-fights the terrain mesh
+    const padY = 0.18;
     const pad = new THREE.Mesh(
-      new THREE.CircleGeometry(7, 40),
+      new THREE.CylinderGeometry(7.2, 7.4, 0.16, 48),
       new THREE.MeshStandardMaterial({
         color: 0x4a5560,
-        roughness: 0.85,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -1,
-      })
-    );
-    pad.rotation.x = -Math.PI / 2;
-    pad.position.set(0, 0.04, 0);
-    pad.receiveShadow = true;
-    this.scene.add(pad);
-
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(5, 5.8, 40),
-      new THREE.MeshStandardMaterial({
-        color: 0xd4a017,
-        side: THREE.DoubleSide,
-        roughness: 0.55,
+        roughness: 0.82,
+        metalness: 0.08,
         polygonOffset: true,
         polygonOffsetFactor: -2,
         polygonOffsetUnits: -2,
       })
     );
+    pad.position.set(0, padY * 0.5, 0);
+    pad.receiveShadow = true;
+    pad.castShadow = true;
+    this.scene.add(pad);
+
+    const deck = new THREE.Mesh(
+      new THREE.CircleGeometry(7.0, 48),
+      new THREE.MeshStandardMaterial({
+        color: 0x5a6570,
+        roughness: 0.78,
+        metalness: 0.06,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3,
+      })
+    );
+    deck.rotation.x = -Math.PI / 2;
+    deck.position.set(0, padY + 0.01, 0);
+    deck.receiveShadow = true;
+    this.scene.add(deck);
+
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(5.0, 5.9, 48),
+      new THREE.MeshStandardMaterial({
+        color: 0xd4a017,
+        side: THREE.DoubleSide,
+        roughness: 0.5,
+        metalness: 0.2,
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+        polygonOffsetUnits: -4,
+      })
+    );
     ring.rotation.x = -Math.PI / 2;
-    ring.position.set(0, 0.06, 0);
+    ring.position.set(0, padY + 0.025, 0);
     this.scene.add(ring);
+
+    // Center H mark
+    const hMat = new THREE.MeshStandardMaterial({
+      color: 0xf0f4f8,
+      roughness: 0.55,
+      polygonOffset: true,
+      polygonOffsetFactor: -5,
+      polygonOffsetUnits: -5,
+    });
+    const hBar = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.04, 0.45), hMat);
+    hBar.position.set(0, padY + 0.04, 0);
+    this.scene.add(hBar);
+    const hCross = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.04, 2.4), hMat);
+    hCross.position.set(0, padY + 0.04, 0);
+    this.scene.add(hCross);
+
+    // Skids rest a bit higher on the deck
+    this.helipadTopY = padY + 0.05;
 
     // Background hills (well behind playfield — no overlap)
     const bgGeo = new THREE.PlaneGeometry(WORLD_LENGTH * 1.2, 40, 80, 1);

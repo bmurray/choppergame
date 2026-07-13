@@ -6,6 +6,13 @@ Fly a front-facing chopper, lower dual winch ropes with hooks, and pick up crate
 
 Inspired by **Air Transporter**, the classic Flash game originally from [LudoBox.com](https://www.ludobox.com/).
 
+## Levels
+
+Five starter levels with drop pads. Progress (unlocked / completed / locked) is stored in **localStorage**.
+
+- Open **Levels** (or press `Esc`) to pick any unlocked stage
+- Finish a level → **Next level** or return to the list
+
 ## Run
 
 Serve the folder over HTTP (ES modules + CDN import map):
